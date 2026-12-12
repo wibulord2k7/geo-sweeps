@@ -1,4 +1,4 @@
-"""Build the MVP remotely, after qualification. Inputs are pinned public snapshots."""
+"""Build the MVP remotely after qualification, from pinned authorized snapshots."""
 import argparse
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -144,7 +144,8 @@ def sources():
             if "/train/" not in member.name or not member.name.endswith(".json") or not member.isfile(): continue
             payload=archive.extractfile(member).read()
             add_source(pool,inventory,"BTC",Path(member.name).stem,"BTC",payload,BTC_REV,member.name)
-    blob=fetch(os.environ["MVP_VINH_ARCHIVE_URL"])
+    archive_path=os.environ.get("MVP_VINH_ARCHIVE_PATH")
+    blob=Path(archive_path).read_bytes() if archive_path else fetch(os.environ["MVP_VINH_ARCHIVE_URL"])
     # Git object hash authenticates the signed download independently of URL.
     blob_git_sha=hashlib.sha1(b'blob '+str(len(blob)).encode()+b'\0'+blob).hexdigest()
     if blob_git_sha!='1850a743ec558880173fcbda1ebdaf501477dfd8':
@@ -159,7 +160,11 @@ def sources():
 
 def add_source(pool,inventory,source,identifier,group,payload,revision,path):
     try:
-        d=g.checker.load_json_text(payload.decode("utf-8-sig"));g.validate(d)
+        d=g.checker.load_json_text(payload.decode("utf-8-sig"))
+        if not isinstance(d,dict) or not {"L","W","pieces"}.issubset(d):
+            inventory.append({"id":identifier,"source":source,"source_path":path,"status":"NOT_INPUT","reason":"Archive metadata or solution, not an input"})
+            return
+        g.validate(d)
         family=g.family_signature(d)
         row={"id":identifier,"source":source,"group":group,"family":family,"input":d,
              "source_revision":revision,"source_path":path,"source_sha256":hashlib.sha256(payload).hexdigest(),
