@@ -1,0 +1,25 @@
+name: mvp-qa
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.3.5 shapely==2.1.2 psutil==7.2.2 pytest==9.1.1 coverage==7.15.2 scipy==1.16.3 svgpathtools==1.7.1
+      - run: |
+          cd mvp
+          python -m coverage run --source=gates,build_dataset,audit_bench -m pytest -q test_*.py --junitxml=../reports/qa.xml
+          python -m coverage report > ../reports/qa-coverage.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mvp-qa-${{ github.run_id }}
+          path: reports/
+
